@@ -29,6 +29,7 @@ final class EditProfile extends \Filament\Auth\Pages\EditProfile
             ->components([
                 TextInput::make('username')
                     ->label(__('vendra-user::attributes.username'))
+                    ->visible(fn (): bool => $this->getUser() instanceof User && $this->getUser()->getAttribute('username') !== null)
                     ->disabled()
                     ->dehydrated(false),
                 TextInput::make('email')

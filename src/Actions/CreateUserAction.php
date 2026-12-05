@@ -15,11 +15,11 @@ use Spatie\Permission\Contracts\Role;
 final class CreateUserAction
 {
     /**
-     * A null tenant creates a tenantless user, such as a console or reseller user.
+     * A null tenant creates a tenantless user. Email-only accounts use a null username.
      */
     public function execute(
         ?Model $tenant,
-        string $username,
+        ?string $username,
         string $email,
         string $password,
         bool $isVerified = true,
@@ -53,7 +53,7 @@ final class CreateUserAction
     }
 
     private function createUser(
-        string $username,
+        ?string $username,
         string $email,
         string $password,
         Role|string|null $role,
