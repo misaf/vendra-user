@@ -1,13 +1,13 @@
 {
     "name": "misaf/vendra-user",
     "description": "Comprehensive user management module with profiles, authentication, media handling and multi-tenant support",
+    "license": "MIT",
+    "type": "vendra-module",
     "keywords": [
         "laravel",
         "filamentphp",
         "user"
     ],
-    "homepage": "https://github.com/misaf/vendra-user",
-    "license": "MIT",
     "authors": [
         {
             "name": "Ehsan Mahmoodi",
@@ -15,7 +15,11 @@
             "role": "Developer"
         }
     ],
-    "type": "vendra-module",
+    "homepage": "https://github.com/misaf/vendra-user",
+    "support": {
+        "issues": "https://github.com/misaf/vendra-user/issues",
+        "source": "https://github.com/misaf/vendra-user"
+    },
     "require": {
         "php": "^8.4",
         "laravel/pennant": "^1.24",
@@ -27,6 +31,11 @@
         "spatie/laravel-package-tools": "^1.93.1",
         "staudenmeir/belongs-to-through": "^2.18"
     },
+    "suggest": {
+        "misaf/vendra-tagger": "Install this in the host application to assign typed tags to users."
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true,
     "autoload": {
         "psr-4": {
             "Misaf\\VendraUser\\": "src/",
@@ -38,16 +47,6 @@
             "Misaf\\VendraUser\\Database\\Factories\\": "database/factories/"
         }
     },
-    "extra": {
-        "laravel": {
-            "providers": [
-                "Misaf\\VendraUser\\Providers\\UserServiceProvider"
-            ]
-        }
-    },
-    "suggest": {
-        "misaf/vendra-tagger": "Install this in the host application to assign typed tags to users."
-    },
     "config": {
         "allow-plugins": {
             "pestphp/pest-plugin": true,
@@ -58,11 +57,12 @@
         "preferred-install": "dist",
         "sort-packages": true
     },
-    "support": {
-        "issues": "https://github.com/misaf/vendra-user/issues",
-        "source": "https://github.com/misaf/vendra-user"
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Misaf\\VendraUser\\Providers\\UserServiceProvider"
+            ]
+        }
     },
-    "minimum-stability": "stable",
-    "prefer-stable": true,
     "$schema": "https://getcomposer.org/schema.json"
 }
