@@ -4,122 +4,126 @@ declare(strict_types=1);
 
 namespace Misaf\VendraUser\Filament\Clusters\Resources\Users\Schemas;
 
-use Filament\Actions\Action;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
-use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
-use Filament\Support\Enums\IconPosition;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\Rules\Unique;
 use Livewire\Component as Livewire;
-use Misaf\VendraSupport\Support\TagIntegration;
-use Misaf\VendraSupport\Support\TenantAwareness;
-use Misaf\VendraUser\Facades\UserService;
-use Misaf\VendraUser\Rules\EmailValidation;
+use Misaf\VendraSupport\Capabilities\TagIntegration;
+use Misaf\VendraSupport\Contracts\TenantEntitlements;
+use Misaf\VendraSupport\Enums\PlanLimit;
+use Misaf\VendraSupport\Exceptions\EntitlementExceededException;
+use Misaf\VendraSupport\Filament\Actions\GeneratePasswordAction;
+use Misaf\VendraSupport\Tenancy\TenantAwareness;
+use Misaf\VendraTagger\Filament\Forms\Components\ModelTagsInput;
+use Misaf\VendraUser\Models\User;
+use Misaf\VendraUser\Support\UserRules;
 
 final class UserForm
 {
     public static function configure(Schema $schema): Schema
     {
-        return $schema
-            ->components([
-                TextInput::make('username')
-                    ->afterStateUpdated(fn(Livewire $livewire) => $livewire->validateOnly('data.username'))
-                    ->autofocus()
-                    ->dehydrated(fn(string $operation): bool => 'create' === $operation)
-                    ->disabledOn('edit')
-                    ->extraAttributes(['dir' => 'ltr'])
-                    ->helperText(__('vendra-user::forms.username_helper_text'))
-                    ->label(__('vendra-user::attributes.username'))
-                    ->live(onBlur: true)
-                    ->maxLength(12)
-                    ->minLength(3)
-                    ->required()
-                    ->rules(['alpha_dash'])
-                    ->unique(modifyRuleUsing: fn(Unique $rule): Unique => $rule->withoutTrashed()),
+        $components = [
+            TextInput::make('username')
+                ->afterStateUpdated(fn (Livewire $livewire) => $livewire->validateOnly('data.username'))
+                ->autofocus()
+                ->dehydrated(fn (string $operation): bool => $operation === 'create')
+                ->disabledOn('edit')
+                ->extraAttributes(['dir' => 'ltr'])
+                ->helperText(__('vendra-user::forms.username_helper_text'))
+                ->label(__('vendra-user::attributes.username'))
+                ->live(onBlur: true)
+                ->maxLength(UserRules::USERNAME_MAX_LENGTH)
+                ->minLength(UserRules::USERNAME_MIN_LENGTH)
+                ->required()
+                ->rules(UserRules::username())
+                ->rule(fn (?User $record): Unique => UserRules::unique('username', TenantAwareness::currentId(), $record?->id)),
 
-                TextInput::make('email')
-                    ->afterStateUpdated(fn(Livewire $livewire) => $livewire->validateOnly('data.email'))
-                    ->columnSpan(['lg' => 2])
-                    ->email()
-                    ->extraAttributes(['dir' => 'ltr'])
-                    ->label(__('vendra-user::attributes.email'))
-                    ->live(onBlur: true)
-                    ->maxLength(255)
-                    ->required()
-                    ->rules(['bail', 'email:rfc,strict,spoof,filter,filter_unicode', new EmailValidation(app()->isProduction())])
-                    ->unique(
-                        modifyRuleUsing: fn(Unique $rule): Unique => TenantAwareness::constrainUniqueRule($rule)
-                            ->withoutTrashed(),
-                    ),
+            TextInput::make('email')
+                ->afterStateUpdated(fn (Livewire $livewire) => $livewire->validateOnly('data.email'))
+                ->columnSpan(['lg' => 2])
+                ->email()
+                ->extraAttributes(['dir' => 'ltr'])
+                ->label(__('vendra-user::attributes.email'))
+                ->live(onBlur: true)
+                ->maxLength(255)
+                ->required()
+                ->rules(UserRules::email())
+                ->rule(fn (?User $record): Unique => UserRules::unique('email', TenantAwareness::currentId(), $record?->id)),
 
-                DateTimePicker::make('email_verified_at')
-                    ->closeOnDateSelection()
-                    ->displayFormat('Y-m-d H:i')
-                    ->firstDayOfWeek(6)
-                    ->label(__('vendra-user::attributes.email_verified_at'))
-                    ->maxDate(now())
-                    ->native(false)
-                    ->seconds(false)
-                    ->unless(app()->isLocale('fa'), fn(DateTimePicker $component): DateTimePicker => $component->jalali()),
+            DateTimePicker::make('email_verified_at')
+                ->afterStateUpdated(fn (Livewire $livewire) => $livewire->validateOnly('data.email_verified_at'))
+                ->closeOnDateSelection()
+                ->displayFormat('Y-m-d H:i')
+                ->firstDayOfWeek(6)
+                ->helperText(__('vendra-user::attributes.email_verified_at_helper_text'))
+                ->label(__('vendra-user::attributes.email_verified_at'))
+                ->live()
+                ->maxDate(now())
+                ->native(false)
+                ->seconds(false),
 
-                TextInput::make('password')
-                    ->dehydrated(fn($state): bool => filled($state))
-                    ->dehydrateStateUsing(fn(string $state): string => Hash::make($state))
-                    ->extraAttributes(['dir' => 'ltr'])
-                    ->hintAction(
-                        Action::make('generatePassword')
-                            ->action(fn(Set $set) => $set('password', UserService::generatePassword(10)))
-                            ->disabled(fn(string $operation): bool => 'view' === $operation)
-                            ->icon('heroicon-o-shield-check')
-                            ->iconPosition(fn(): IconPosition => app()->isLocale('fa') ? IconPosition::After : IconPosition::Before)
-                            ->label(__('vendra-user::forms.random_password')),
-                    )
-                    ->label(__('vendra-user::attributes.password'))
-                    ->live(debounce: 500)
-                    ->password()
-                    ->required(fn(string $operation): bool => 'create' === $operation)
-                    ->revealable(filament()->arePasswordsRevealable())
-                    ->rule(Password::default()),
+            TextInput::make('password')
+                ->afterStateUpdated(fn (Livewire $livewire) => $livewire->validateOnly('data.password'))
+                ->dehydrated(fn ($state): bool => filled($state))
+                ->extraAttributes(['dir' => 'ltr'])
+                ->hintAction(GeneratePasswordAction::make())
+                ->label(__('vendra-user::attributes.password'))
+                ->live(debounce: 500)
+                ->password()
+                ->required(fn (string $operation): bool => $operation === 'create')
+                ->revealable(filament()->arePasswordsRevealable())
+                ->rules(UserRules::password()),
 
-                Select::make('roles')
-                    ->label(__('vendra-permission::navigation.role'))
-                    ->multiple()
-                    ->native(false)
-                    ->preload()
-                    ->relationship('roles', 'name')
-                    ->searchable(),
-
-                Select::make('permissions')
-                    ->label(__('vendra-permission::navigation.permission'))
-                    ->multiple()
-                    ->native(false)
-                    ->preload()
-                    ->relationship('permissions', 'name')
-                    ->searchable(),
-
-                ...self::tagFields(),
-            ]);
-    }
-
-    /** @return list<Select> */
-    private static function tagFields(): array
-    {
-        if ( ! TagIntegration::isAvailable()) {
-            return [];
-        }
-
-        return [
-            Select::make('tags')
-                ->columnSpanFull()
-                ->label(__('vendra-user::attributes.tags'))
+            Select::make('roles')
+                ->afterStateUpdated(fn (Livewire $livewire) => $livewire->validateOnly('data.roles'))
+                ->disabled(fn (?User $record): bool => self::staffLimitReached($record))
+                ->hint(fn (?User $record): ?string => self::staffLimitReached($record)
+                    ? EntitlementExceededException::limitReached(
+                        PlanLimit::StaffPerStore,
+                        resolve(TenantEntitlements::class)->limit(PlanLimit::StaffPerStore) ?? 0,
+                    )->getMessage()
+                    : null)
+                ->hintColor('danger')
+                ->label(__('vendra-permission::navigation.role'))
+                ->live()
                 ->multiple()
                 ->native(false)
                 ->preload()
-                ->relationship('tags', 'name'),
+                ->relationship('roles', 'name')
+                ->searchable(),
+
+            Select::make('permissions')
+                ->afterStateUpdated(fn (Livewire $livewire) => $livewire->validateOnly('data.permissions'))
+                ->label(__('vendra-permission::navigation.permission'))
+                ->live()
+                ->multiple()
+                ->native(false)
+                ->preload()
+                ->relationship('permissions', 'name')
+                ->searchable(),
         ];
+
+        if (TagIntegration::isAvailable()) {
+            $components[] = ModelTagsInput::make()
+                ->type(User::TAG_TYPE);
+        }
+
+        return $schema
+            ->components($components);
+    }
+
+    /**
+     * Whether giving this user a role would take the store past its staff limit.
+     * A user who already holds a role is staff already and keeps the field.
+     */
+    private static function staffLimitReached(?User $record): bool
+    {
+        if ($record instanceof User && $record->roles()->exists()) {
+            return false;
+        }
+
+        return ! resolve(TenantEntitlements::class)->canAdd(PlanLimit::StaffPerStore);
     }
 }

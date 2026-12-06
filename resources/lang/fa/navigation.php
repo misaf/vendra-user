@@ -3,7 +3,9 @@
 declare(strict_types=1);
 
 return [
-    'latest_users'    => 'کاربران اخیر',
-    'user'            => 'کاربران',
+    'navigation_badge_tooltip' => 'تعداد کل کاربران',
+    'recent_users' => 'کاربران اخیر',
+    'user' => 'کاربر',
     'user_management' => 'مدیریت کاربران',
+    'users' => 'کاربران',
 ];

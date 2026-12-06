@@ -4,28 +4,33 @@ declare(strict_types=1);
 
 namespace Misaf\VendraUser\Console\Commands;
 
+use Illuminate\Console\Attributes\Description;
+use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+use LogicException;
 use Misaf\VendraSupport\Contracts\TenantResolver;
+use Misaf\VendraSupport\Tenancy\TenantSchema;
 use Misaf\VendraUser\Actions\CreateUserAction;
 use Misaf\VendraUser\Models\User;
+use Misaf\VendraUser\Support\UserRules;
 use Spatie\Permission\Contracts\Role;
 use Spatie\Permission\Exceptions\RoleDoesNotExist;
 use Spatie\Permission\PermissionRegistrar;
 
-final class CreateUserCommand extends Command
-{
-    protected $signature = 'user:create
-        {--tenant=1 : Tenant ID for the new user}
+#[Description('Create a new user and assign a role')]
+#[Signature('vendra-user:create
+        {--tenant=1 : Tenant ID or slug for the new user}
         {--username= : Username for the new user}
         {--email= : Email address for the new user}
         {--password= : Password for the new user}
         {--role= : Role name to assign}
-        {--guard=web : Guard name for the role}';
-
-    protected $description = 'Create a new user and assign a role';
-
+        {--guard=web : Guard name for the role}')]
+final class CreateUserCommand extends Command
+{
     public function __construct(private readonly CreateUserAction $createUserAction)
     {
         parent::__construct();
@@ -35,7 +40,15 @@ final class CreateUserCommand extends Command
     {
         $tenant = $this->resolveTenant();
 
-        if ( ! $tenant) {
+        if (! $tenant) {
+            return self::FAILURE;
+        }
+
+        $tenantKey = $tenant->getKey();
+
+        if (! is_int($tenantKey) && ! is_string($tenantKey)) {
+            $this->error('The tenant has no usable key.');
+
             return self::FAILURE;
         }
 
@@ -45,11 +58,27 @@ final class CreateUserCommand extends Command
         $role = $this->requiredInput(
             'role',
             'Role name',
-            Config::string('vendra-permission.super_admin_role', 'super-admin'),
+            Config::string('vendra-permission.admin_role'),
         );
         $guardName = $this->requiredInput('guard', 'Guard name', 'web');
 
-        if (null === $username || null === $email || null === $password || null === $role || null === $guardName) {
+        if ($username === null || $email === null || $password === null || $role === null || $guardName === null) {
+            return self::FAILURE;
+        }
+
+        $email = Str::lower(mb_trim($email));
+        $validator = Validator::make(
+            ['username' => $username, 'email' => $email, 'password' => $password],
+            [
+                'username' => ['required', ...UserRules::username()],
+                'email' => ['required', ...UserRules::email()],
+                'password' => ['required', ...UserRules::password()],
+            ],
+        );
+
+        if ($validator->fails()) {
+            $this->error($validator->errors()->first());
+
             return self::FAILURE;
         }
 
@@ -61,20 +90,19 @@ final class CreateUserCommand extends Command
 
         if (
             User::query()
-                ->where('tenant_id', $tenant->getKey())
+                ->where(TenantSchema::column(), $tenantKey)
                 ->where('username', $username)
                 ->exists()
         ) {
-            $this->error("A user with username [{$username}] already exists for tenant [{$tenant->getKey()}].");
+            $this->error("A user with username [{$username}] already exists for tenant [{$tenantKey}].");
 
             return self::FAILURE;
         }
 
         try {
-            /** @var Role $resolvedRole */
-            $resolvedRole = app(TenantResolver::class)->execute(
+            $resolvedRole = resolve(TenantResolver::class)->execute(
                 $tenant,
-                fn(): Role => $this->roleModelClass()::findByName($role, $guardName),
+                fn (): Role => $this->roleModelClass()::findByName($role, $guardName),
             );
 
             $user = $this->createUserAction->execute(
@@ -85,7 +113,7 @@ final class CreateUserCommand extends Command
                 role: $resolvedRole,
             );
         } catch (RoleDoesNotExist) {
-            $this->error("Role [{$role}] with guard [{$guardName}] not found for tenant [{$tenant->getKey()}].");
+            $this->error("Role [{$role}] with guard [{$guardName}] not found for tenant [{$tenantKey}].");
 
             return self::FAILURE;
         }
@@ -97,11 +125,11 @@ final class CreateUserCommand extends Command
 
     private function resolveTenant(): ?Model
     {
-        $tenantId = (int) $this->option('tenant');
-        $tenant = app(TenantResolver::class)->findByKeyOrSlug($tenantId);
+        $tenantIdentifier = (string) $this->option('tenant');
+        $tenant = resolve(TenantResolver::class)->findByKeyOrSlug($tenantIdentifier);
 
-        if ( ! $tenant) {
-            $this->error("Tenant with ID [{$tenantId}] not found.");
+        if (! $tenant) {
+            $this->error("Tenant [{$tenantIdentifier}] not found.");
 
             return null;
         }
@@ -109,23 +137,15 @@ final class CreateUserCommand extends Command
         return $tenant;
     }
 
-    /**
-     * @return class-string<Role>
-     */
-    private function roleModelClass(): string
-    {
-        return app(PermissionRegistrar::class)->getRoleClass();
-    }
-
     private function requiredInput(string $option, string $label, ?string $default = null, bool $secret = false): ?string
     {
         $value = $this->option($option);
 
-        if (is_string($value) && '' !== $value) {
+        if (is_string($value) && $value !== '') {
             return $value;
         }
 
-        if ( ! $this->input->isInteractive()) {
+        if (! $this->input->isInteractive()) {
             $this->error("The --{$option} option is required.");
 
             return null;
@@ -135,6 +155,18 @@ final class CreateUserCommand extends Command
             ? $this->secret($label)
             : $this->ask($label, $default);
 
-        return is_string($answer) && '' !== $answer ? $answer : null;
+        return is_string($answer) && $answer !== '' ? $answer : null;
+    }
+
+    /**
+     * @return class-string<Role>
+     */
+    private function roleModelClass(): string
+    {
+        $roleModelClass = resolve(PermissionRegistrar::class)->getRoleClass();
+
+        throw_unless(is_a($roleModelClass, Role::class, true), LogicException::class, "The configured role model [{$roleModelClass}] must implement the role contract.");
+
+        return $roleModelClass;
     }
 }

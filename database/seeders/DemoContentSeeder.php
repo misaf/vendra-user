@@ -5,16 +5,17 @@ declare(strict_types=1);
 namespace Misaf\VendraUser\Database\Seeders;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Str;
-use Misaf\VendraSupport\Concerns\RequiresCurrentTenant;
-use Misaf\VendraSupport\Database\Seeders\DemoContentSeeder as BaseDemoContentSeeder;
+use Misaf\VendraSupport\Tenancy\Database\Seeders\DemoContentSeeder as BaseDemoContentSeeder;
 use Misaf\VendraUser\Actions\CreateUserAction;
 use Misaf\VendraUser\Database\Factories\UserFactory;
+use Misaf\VendraUser\Models\User;
+use Misaf\VendraUser\Support\PasswordGenerator;
 
 final class DemoContentSeeder extends BaseDemoContentSeeder
 {
-    use RequiresCurrentTenant;
+    protected const array FACTORIES = [UserFactory::class];
 
     public function __construct(private readonly CreateUserAction $createUserAction) {}
 
@@ -26,7 +27,11 @@ final class DemoContentSeeder extends BaseDemoContentSeeder
     }
 
     /**
-     * @param list<array<string, mixed>> $records
+     * Seed the fixtures idempotently, keyed on email within the current tenant.
+     *
+     * Store provisioning retries the whole seed list, so a partial run must be repeatable.
+     *
+     * @param  list<array<string, mixed>>  $records
      */
     protected function seedFixtures(array $records): void
     {
@@ -51,7 +56,7 @@ final class DemoContentSeeder extends BaseDemoContentSeeder
     }
 
     /**
-     * @param array<string, mixed> $record
+     * @param  array<string, mixed>  $record
      */
     protected function seedFixtureRecord(Model $tenant, array $record): void
     {
@@ -70,19 +75,22 @@ final class DemoContentSeeder extends BaseDemoContentSeeder
      */
     private function handleSeedFixtureRecord(Model $tenant, array $data): void
     {
+        if (User::query()->where('email', Arr::string($data, 'email'))->exists()) {
+            return;
+        }
+
         $this->createUserAction->execute(
             tenant: $tenant,
-            username: $data['username'],
-            email: $data['email'],
-            password: Str::password(32),
-            role: $data['role'] ?? null,
-            isVerified: ! array_key_exists('email_verified_at', $data) || null !== $data['email_verified_at'],
+            username: Arr::string($data, 'username'),
+            email: Arr::string($data, 'email'),
+            password: PasswordGenerator::generate(),
+            role: Arr::has($data, 'role') ? Arr::string($data, 'role') : null,
+            isVerified: ! Arr::has($data, 'email_verified_at') || Arr::get($data, 'email_verified_at') !== null,
         );
     }
 
     /**
-     * @param array<string, mixed> $record
-     *
+     * @param  array<string, mixed>  $record
      * @return array{
      *     username: string,
      *     email: string,
@@ -102,14 +110,13 @@ final class DemoContentSeeder extends BaseDemoContentSeeder
         $validated = Validator::make(
             data: $record,
             rules: [
-                'username'          => ['required', 'string'],
-                'email'             => ['required', 'email'],
+                'username' => ['required', 'string'],
+                'email' => ['required', 'email'],
                 'email_verified_at' => ['nullable', 'date'],
-                'role'              => ['sometimes', 'string'],
+                'role' => ['sometimes', 'string'],
             ],
         )->validate();
 
         return $validated;
     }
-
 }

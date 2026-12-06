@@ -4,15 +4,12 @@ declare(strict_types=1);
 
 namespace Misaf\VendraUser\Database\Seeders;
 
-use Misaf\VendraSupport\Concerns\RequiresCurrentTenant;
-use Misaf\VendraSupport\Database\Seeders\PermissionPolicySeeder as BasePermissionPolicySeeder;
+use Misaf\VendraSupport\Tenancy\Database\Seeders\PermissionPolicySeeder as BasePermissionPolicySeeder;
 use Misaf\VendraUser\Enums\UserPolicyEnum;
 use Misaf\VendraUser\UserPlugin;
 
 final class PermissionPolicySeeder extends BasePermissionPolicySeeder
 {
-    use RequiresCurrentTenant;
-
     protected const string MODULE_NAME = UserPlugin::ID;
 
     public function run(): void
@@ -29,5 +26,4 @@ final class PermissionPolicySeeder extends BasePermissionPolicySeeder
     {
         return array_column(UserPolicyEnum::cases(), 'value');
     }
-
 }
