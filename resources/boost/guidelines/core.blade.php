@@ -2,18 +2,6 @@
 
 The `misaf/vendra-user` package owns user management, authentication, media handling, and multi-tenant membership and the Filament admin UI for users. Optional OAuth social login lives in the separate `misaf/vendra-socialite` add-on and must not be re-coupled here.
 
-### Translatable Persistence
-
-- Making a persisted model field translatable is an explicit domain choice unless this package already requires it.
-- Every field listed in a model's `$translatable` array must definitely use a JSON database column. Keep its model traits/casts, factories, validation, Filament locale UI, API serialization, and tests translation-aware.
-- A field not listed in `$translatable` must use the appropriate scalar database type and must not use Spatie Translatable, translatable slug traits, locale switchers, translated callbacks, or translation-shaped array data.
-
-### Vendra Transitive API Policy
-
-- Treat a Vendra dependency intentionally exposed through the public API of a directly required Vendra platform package as part of the supported public contract of that package.
-- Do not add a redundant direct Composer requirement solely because source code imports a type from that exposed dependency.
-- Apply this only to Vendra platform packages listed under `require`; never extend it to `require-dev`, `suggest`, incidental implementation dependencies, or third-party packages. Removing or replacing an exposed dependency is a breaking change; keep `self.version` alignment across the Vendra package graph.
-
 - Register every table whose migration calls `TenantSchema::addTenantColumn()` with `TenantTableRegistry` in this package's service provider, preserving configured table names and connections, so `vendra-tenant:enable {tenant}` can retrofit schemas migrated before tenancy was enabled.
 
 - Keep user domain code inside `packages/vendra-user` using the `Misaf\VendraUser` namespace.
@@ -29,10 +17,8 @@ The `misaf/vendra-user` package owns user management, authentication, media hand
 - Two-factor authentication is Filament's authenticator-app provider: `User` implements `HasAppAuthentication` and `HasAppAuthenticationRecovery` through Filament's `InteractsWithAppAuthentication*` traits, which cast `app_authentication_secret` and `app_authentication_recovery_codes` encrypted and hide them. A panel opts in with `->multiFactorAuthentication(AppAuthentication::make()->recoverable())`; the admin panel registers no provider and never challenges. Removing a lost authenticator goes through `ResetUserAppAuthenticationAction`, never a hand-written column update; tests create a user who already has one with `UserFactory::withAppAuthentication()`.
 - Validate credentials in forms and commands through `Support\UserRules` (`username()`, `email()`, `password()`, `unique($column, $tenantId, $ignoreUserId)`, `exists($column, $tenantId)`). Username length constants drive form inputs; `password()` delegates strength to the application `Password::default()` policy, and `Support\PasswordGenerator::generate()` reads that same policy so a generated credential always passes it — never hand-roll `Str::password()` for a user password. Keep required/optional, confirmation, and scoped uniqueness at the caller, never a hand-built `Rule::unique(User::class, …)` or `Rule::exists(User::class, …)`. Soft-deleted users release their values, matching the `users_active_username_unique` and `users_active_email_unique` indexes.
 - Keep Filament resources thin by delegating forms to `Schemas/*Form.php` and tables to `Tables/*Table.php`.
-- Because `UserResource` declares a `$cluster`, keep its complete resource tree under `src/Filament/Clusters/Resources/`, use the matching `Misaf\VendraUser\Filament\Clusters\Resources` namespace, and keep plugin discovery aligned. Any future resource without a cluster must instead live under `src/Filament/Resources/`.
 - Keep `UserResource` in `CustomersCluster`, ungrouped and ordered through `NavigationPriority`; optional user-domain resources such as User Profile use the same cluster with their own priority.
 - Provide separate singular and plural resource labels in `en`, `de`, and `fa`: model labels use the singular key, while navigation and plural model labels use the plural key. Keep navigation labels at 24 characters or fewer.
-- Follow Laravel comment style: document with PHPDoc (array shapes, generics, `@see`) and reserve inline comments for genuinely complex logic. Match the surrounding file and do not add comments that restate the code.
 - Tag-consuming models must use `Misaf\VendraSupport\Capabilities\HasOptionalTags` as the single source of their `tags()` relationship and pivot metadata. Keep the package tag-agnostic: define a stable package-owned tag type, use `TagIntegration` for availability and UI integration, never import the concrete Vendra Tagger model/provider or define the relationship through Spatie `HasTags`, and keep Tagger in Composer `suggest` rather than `require`.
 - Add or update Pest tests for policy coverage, config/navigation behavior, translation parity, model contracts, and user-visible Filament behavior.
 - Keep tests purposeful and prevent unnecessary ones: cover behavior, contracts, and edge cases — not framework internals or trivially typed code. Do not duplicate coverage a focused test already proves, and do not add throwaway verification scripts when a test fits.
