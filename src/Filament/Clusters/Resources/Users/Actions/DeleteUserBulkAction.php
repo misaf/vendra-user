@@ -26,7 +26,9 @@ final class DeleteUserBulkAction extends DeleteBulkAction
                 }
 
                 try {
-                    $deleteUser->execute($record) || $this->reportBulkProcessingFailure();
+                    if (! $deleteUser->execute($record)) {
+                        $this->reportBulkProcessingFailure();
+                    }
                 } catch (LastAdministratorException) {
                     $this->reportBulkProcessingFailure(
                         'last_administrator',

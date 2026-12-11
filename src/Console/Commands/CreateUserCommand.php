@@ -40,7 +40,7 @@ final class CreateUserCommand extends Command
     {
         $tenant = $this->resolveTenant();
 
-        if (! $tenant) {
+        if (! $tenant instanceof Model) {
             return self::FAILURE;
         }
 

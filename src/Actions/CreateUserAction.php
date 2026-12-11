@@ -25,7 +25,7 @@ final class CreateUserAction
         bool $isVerified = true,
         Role|string|null $role = null,
     ): User {
-        if ($tenant === null) {
+        if (! $tenant instanceof Model) {
             return DB::transaction(function () use ($username, $email, $password, $role, $isVerified): User {
                 $user = $this->createUser($username, $email, $password, $role, $isVerified, tenantless: true);
 
