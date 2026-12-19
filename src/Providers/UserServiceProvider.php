@@ -44,6 +44,7 @@ final class UserServiceProvider extends PackageServiceProvider
             ->hasTranslations()
             ->hasMigrations([
                 'create_users_table',
+                'create_personal_access_tokens_table',
             ])
             ->hasConsoleCommands(
                 AssignAdminRoleCommand::class,

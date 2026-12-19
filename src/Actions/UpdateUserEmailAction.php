@@ -27,6 +27,8 @@ final readonly class UpdateUserEmailAction
                 'email_verified_at' => $verified ? now() : null,
             ])->save();
 
+            $lockedUser->tokens()->where('name', User::STOREFRONT_SESSION_TOKEN)->delete();
+
             return $lockedUser;
         }));
     }

@@ -28,6 +28,7 @@ final readonly class SetUserAccountEnabledAction
 
             if (! $lockedUser->trashed()) {
                 $this->guard->assertMayRemoveAdministrator($lockedUser, $tenant);
+                $lockedUser->tokens()->where('name', User::STOREFRONT_SESSION_TOKEN)->delete();
                 $lockedUser->delete();
             }
 

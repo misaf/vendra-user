@@ -27,6 +27,8 @@ final readonly class UpdateUserPasswordAction
                 'remember_token' => Str::random(60),
             ])->save();
 
+            $lockedUser->tokens()->where('name', User::STOREFRONT_SESSION_TOKEN)->delete();
+
             return $lockedUser;
         });
 

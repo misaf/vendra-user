@@ -33,6 +33,7 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Laravel\Pennant\Concerns\HasFeatures;
+use Laravel\Sanctum\HasApiTokens;
 use Misaf\VendraMultimedia\Concerns\HasDefaultMediaConversions;
 use Misaf\VendraPermission\Enums\RoleEnum;
 use Misaf\VendraSupport\Capabilities\HasOptionalTags;
@@ -40,6 +41,7 @@ use Misaf\VendraSupport\Contracts\ShouldLogActivity;
 use Misaf\VendraSupport\Tenancy\BelongsToTenant;
 use Misaf\VendraSupport\Tenancy\Scopes\TeamScope;
 use Misaf\VendraSupport\Tenancy\Scopes\TenantScope;
+use Misaf\VendraSupport\Tenancy\TenantAwareness;
 use Misaf\VendraSupport\Tenancy\TenantSchema;
 use Misaf\VendraUser\Database\Factories\UserFactory;
 use Misaf\VendraUser\Support\PanelAccessRegistry;
@@ -69,6 +71,7 @@ use Spatie\Permission\Traits\HasRoles;
 final class User extends Authenticatable implements FilamentUser, HasAppAuthentication, HasAppAuthenticationRecovery, HasLocalePreference, HasMedia, HasName, HasTenants, MustVerifyEmail, ShouldLogActivity
 {
     use BelongsToTenant;
+    use HasApiTokens;
     use HasDefaultMediaConversions, InteractsWithMedia {
         HasDefaultMediaConversions::registerMediaConversions insteadof InteractsWithMedia;
     }
@@ -85,6 +88,10 @@ final class User extends Authenticatable implements FilamentUser, HasAppAuthenti
     use SoftDeletes;
 
     public const string TAG_TYPE = 'user';
+
+    public const string STOREFRONT_SESSION_TOKEN = 'storefront-customer';
+
+    public const string STOREFRONT_SESSION_ABILITY = 'storefront:session';
 
     protected $attributes = [
         'app_authentication_secret' => null,
@@ -187,6 +194,17 @@ final class User extends Authenticatable implements FilamentUser, HasAppAuthenti
             ->where($roles->qualifyColumn(TenantSchema::column()), $tenant->getKey())
             ->where($roles->qualifyColumn('name'), Config::string('vendra-permission.admin_role'))
             ->where($roles->qualifyColumn('guard_name'), 'web'));
+    }
+
+    public function mayUseStorefrontSession(): bool
+    {
+        $tenantId = TenantAwareness::currentId();
+
+        return $tenantId !== null
+            && $this->getAttribute(TenantSchema::column()) === $tenantId
+            && ! $this->trashed()
+            && $this->hasVerifiedEmail()
+            && $this->roles()->doesntExist();
     }
 
     public function canAccessPanel(Panel $panel): bool
