@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Misaf\VendraUser\Actions\DemoteTenantAdministratorAction;
+use Misaf\VendraUser\Actions\UpdateUserEmailAction;
 use Misaf\VendraUser\Actions\UpdateUserPasswordAction;
 use Misaf\VendraUser\Exceptions\LastAdministratorException;
 use Misaf\VendraUser\Filament\Clusters\Resources\Users\Actions\DeleteUserTableAction;
@@ -96,7 +97,21 @@ final class EditUser extends EditRecord
         $attributes = array_diff_key($data, ['password' => true]);
 
         return DB::transaction(function () use ($record, $attributes, $password): Model {
-            $record->update($attributes);
+            $record->fill($attributes);
+
+            if ($record->isDirty('email')) {
+                $record = resolve(UpdateUserEmailAction::class)->execute(
+                    $record,
+                    $record->email,
+                    $record->email_verified_at ?? false,
+                );
+                unset($attributes['email'], $attributes['email_verified_at']);
+                $record->fill($attributes);
+            }
+
+            if ($record->isDirty()) {
+                $record->save();
+            }
 
             if (is_string($password) && $password !== '') {
                 resolve(UpdateUserPasswordAction::class)->execute($record, $password);

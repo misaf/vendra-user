@@ -134,6 +134,40 @@ it('rotates the remember token when an administrator changes the password', func
         ->and($user->remember_token)->not->toBe('old-token');
 });
 
+it('revokes storefront credentials for the customer whose email an administrator changes', function (): void {
+    $customer = User::factory()->create(['username' => 'shopper', 'email' => 'previous@gmail.com']);
+    $otherCustomer = User::factory()->create();
+    $storefrontToken = $customer->createToken(User::STOREFRONT_SESSION_TOKEN, [User::STOREFRONT_SESSION_ABILITY], now()->addHour())->accessToken;
+    $otherStorefrontToken = $otherCustomer->createToken(User::STOREFRONT_SESSION_TOKEN, [User::STOREFRONT_SESSION_ABILITY], now()->addHour())->accessToken;
+    $otherToken = $customer->createToken('integration')->accessToken;
+
+    livewire(EditUser::class, ['record' => $customer->getKey()])
+        ->fillForm(['email' => 'updated@gmail.com', 'email_verified_at' => '2025-01-02 12:30:00'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    $customer->refresh();
+
+    expect($customer->email)->toBe('updated@gmail.com')
+        ->and($customer->email_verified_at?->toDateTimeString())->toBe('2025-01-02 12:30:00');
+    $this->assertModelMissing($storefrontToken);
+    $this->assertModelExists($otherStorefrontToken);
+    $this->assertModelExists($otherToken);
+});
+
+it('keeps storefront credentials when the submitted email normalizes to the current address', function (): void {
+    $customer = User::factory()->create(['username' => 'shopper', 'email' => 'shopper@gmail.com']);
+    $storefrontToken = $customer->createToken(User::STOREFRONT_SESSION_TOKEN, [User::STOREFRONT_SESSION_ABILITY], now()->addHour())->accessToken;
+
+    livewire(EditUser::class, ['record' => $customer->getKey()])
+        ->fillForm(['email' => 'Shopper@gmail.com'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($customer->refresh()->email)->toBe('shopper@gmail.com');
+    $this->assertModelExists($storefrontToken);
+});
+
 it('keeps the password when the field is left blank', function (): void {
     $user = User::factory()->create(['username' => 'demo-user', 'email' => 'demo-user@gmail.com', 'remember_token' => 'old-token']);
     $passwordHash = $user->password;
